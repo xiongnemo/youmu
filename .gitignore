@@ -1,0 +1,16 @@
+# Local agent state
+.omo/
+.crush/
+
+# Build and test artifacts
+*.exe
+*.test
+/bin/
+/dist/
+coverage.out
+*.coverprofile
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
