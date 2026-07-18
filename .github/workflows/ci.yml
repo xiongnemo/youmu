@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go verification (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify zero-dependency module
+        shell: pwsh
+        run: |
+          go mod tidy -diff
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Test-Path -LiteralPath "go.sum") { throw "go.sum must not exist" }
+          $modules = @(go list -m all)
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($modules.Count -ne 1 -or $modules[0] -ne "youmu") {
+            throw "external Go module detected: $($modules -join ', ')"
+          }
+
+      - name: Run test suite
+        run: go test -race -shuffle=on -count=1 -timeout=5m ./...
+
+      - name: Run loopback E2E suite
+        run: go test -race -shuffle=on -count=1 -timeout=1m -tags=e2e ./...
+
+      - name: Build binaries outside the workspace
+        shell: pwsh
+        run: |
+          $buildDir = Join-Path $env:RUNNER_TEMP "youmu-build"
+          New-Item -ItemType Directory -Force -Path $buildDir | Out-Null
+          go build -trimpath -o (Join-Path $buildDir "server.exe") ./cmd/server
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go build -trimpath -o (Join-Path $buildDir "youmu.exe") ./cmd/youmu
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
